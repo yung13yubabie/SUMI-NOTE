@@ -603,3 +603,28 @@ fn front_matter_reader() {
     assert!(read_front("no front matter").is_none());
     assert!(read_front("---\nunterminated: 1\n").is_none());
 }
+
+/// Writes the fixture backup and an edited change file to $SUMI_INTEROP_OUT so the
+/// workbench's own validator can check them (run with --ignored).
+#[test]
+#[ignore]
+fn interop_dump_for_workbench() {
+    let out = PathBuf::from(std::env::var("SUMI_INTEROP_OUT").expect("SUMI_INTEROP_OUT"));
+    fs::create_dir_all(&out).unwrap();
+    let (_d, root, bk) = setup("interop");
+    import(&root, &bk, now()).unwrap();
+    edit(&root, PC_A1, "稅額: 6000\n", "稅額: 6,500\n");
+    edit(&root, PC_A1, "銷售額: 120000\n", "銷售額: 130000\n");
+    edit(&root, PC_A1, "記帳費: 3000\n", "記帳費: 3500\n");
+    edit(&root, PC_A1, "| 登記規費 | 1000 |", "| 登記規費 | 1200 |");
+    edit(&root, PC_A1, "收發票狀態: \"已收到\"", "收發票狀態: \"部分收到\"");
+    edit(&root, PC_A1, "款項已確認: false", "款項已確認: true");
+    edit(&root, PC_A1, "法定繳款日: \"\"", "法定繳款日: 2026-03-31");
+    edit(&root, PC_A1, "本期補充\n", "本期補充\n墨記新增的一行\n");
+    edit(&root, CL_A, "測試市測試路1號", "測試市測試路2號");
+    edit(&root, CASE, "狀態: \"進行中\"", "狀態: \"已完成\"");
+    edit(&root, CAL, "確認發票", "確認發票與收據");
+    let (file, _rep) = build_changes(&root, now()).unwrap();
+    fs::copy(&bk, out.join("base.taxbackup")).unwrap();
+    fs::write(out.join("changes.json"), serde_json::to_vec_pretty(&file).unwrap()).unwrap();
+}
