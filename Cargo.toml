@@ -1,6 +1,6 @@
 [package]
 name = "sumi-notes"
-version = "0.2.0"
+version = "0.3.0"
 description = "SumiNotes - offline Markdown notes"
 edition = "2024"
 

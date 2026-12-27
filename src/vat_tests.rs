@@ -420,6 +420,20 @@ fn fee_rows_deleted_renamed_or_missing_section() {
 }
 
 #[test]
+fn missing_backup_copy_still_exports() {
+    let (_d, root, bk) = setup("nocopy");
+    import(&root, &bk, now()).unwrap();
+    let sha = sha256_hex(&fs::read(&bk).unwrap());
+    fs::remove_file(abs(&root, &format!(".sumi/vat/{sha}.taxbackup"))).unwrap();
+    edit(&root, PC_A1, "收發票狀態: \"已收到\"", "收發票狀態: 未收到");
+    let rep = export(&root, now()).unwrap();
+    assert!(rep.problems.is_empty(), "{:?}", rep.problems);
+    assert_eq!(rep.changes.len(), 1);
+    assert_eq!(rep.changes[0]["new"], json!("st_no"));
+    assert!(rep.warnings.iter().any(|w| w.contains("找不到基準備份副本")));
+}
+
+#[test]
 fn deleted_notes_are_reported_not_deleted() {
     let (_d, root, bk) = setup("deleted");
     import(&root, &bk, now()).unwrap();

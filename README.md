@@ -12,7 +12,7 @@
 - 程式完全不連網路（執行檔裡沒有任何網路元件）。唯一例外：在預覽裡點 `http://` 外部連結時，會交給系統瀏覽器開啟。
 - 可以帶參數開啟指定資料夾：`sumi-notes.exe D:\我的筆記`
 
-## 功能（0.2 版）
+## 功能（0.3 版）
 
 **筆記與連結**
 - 開啟資料夾作為筆記庫；既有的 Obsidian 筆記庫可直接開啟（`.obsidian` 只讀取設定，不會改動）
@@ -70,6 +70,21 @@
 - 連結和檔名都不能指到筆記庫以外的位置
 - 筆記裡的連結和檔案樹都不會開啟程式檔（.exe、.bat、.ps1 等）
 - 不連網路、不更新、不傳任何資料
+
+## 與營業稅工作台互相帶資料（0.3 新增）
+
+營業稅工作台（離線的單一 HTML）和墨記可以互相備份、帶回修改，全程不連網路：
+
+1. **工作台 → 墨記**：在工作台「完整備份」或「匯出部分資料」存成 `.taxbackup`，在墨記用左上角筆記庫選單或命令面板的「匯入營業稅工作台備份…」選這個檔案。
+   墨記會在 `營業稅工作台/` 底下建立筆記：`客戶/`、每一期一個資料夾（例如 `2026年01-02月/`）、`案件/`、`日曆/`、`合約/`（合約只供查看）。
+   原始備份會原封不動存一份在 `.sumi/vat/`，匯入結果寫在「營業稅工作台/匯入紀錄」。
+2. **在墨記修改**：改筆記上方的屬性（稅額、記帳費、收發票狀態、日期、是否已繳……）、「收發票備註」「本期補充事項」「備註」「說明」等段落，以及「其他費用」表格的金額與備註。
+   標題寫「唯讀」的段落（收款紀錄、帳款）只供參考，每次匯入都會重新產生。
+3. **墨記 → 工作台**：用「匯出變更給營業稅工作台」，會產生 `營業稅工作台/匯出/墨記變更_日期時間.sumichanges.json`，只列出你改過的欄位（原值與新值）。
+   金額、日期、是非值寫錯的欄位不會匯出，會逐一列出要你修正；刪掉的筆記只會被略過，不會刪除工作台的資料。
+   到工作台用「從墨記匯入變更」選這個檔案，預覽確認後再套用。
+
+再次匯入新的備份時，沒改過的筆記會更新；**你改過的筆記不會被覆蓋**（會列在略過清單）。要讓改過的筆記換成新資料：先匯出變更帶回工作台，再刪掉那篇筆記重新匯入。
 
 ## 中文字型
 
@@ -140,13 +155,14 @@ cargo build --release --target x86_64-pc-windows-gnu
 - `src/app.rs`、`src/app/extra.rs`：介面、分頁、命令面板與各項功能
 - `src/vault.rs`：筆記庫掃描、連結解析、改名時更新連結、搜尋、檔案操作、舊版本
 - `src/markdown.rs`：連結、屬性、區塊、提示框、嵌入的解析與預覽轉換
+- `src/vat.rs`、`src/app/vat_ui.rs`：營業稅工作台備份的匯入與變更匯出（測試在 `src/vat_tests.rs`，只用合成資料）
 - `src/graph.rs`：關聯圖；`src/canvas.rs`：Canvas 白板；`src/export.rs`：匯出 HTML
 - `src/highlight.rs`：編輯器上色；`src/fonts.rs`：中文字型與圖示字型；`src/config.rs`：設定檔
 - `src/style.rs`：配色、動態效果、圖示按鈕、清單列、通知等介面元件
 - `src/app/audit_tests.rs`、`src/app/audit2_tests.rs`：兩輪對抗性驗證找到的問題，每個都有重現測試
 - `src/app/soak.rs`：長時間自動操作測試（`cargo run --release --features soak`，用 `SUMI_SOAK_SECS`、`SUMI_SOAK_LOG` 設定），記錄記憶體用量
 
-主要使用的開源套件：egui／eframe（MIT 或 Apache-2.0）、egui_commonmark（MIT 或 Apache-2.0）、pulldown-cmark（MIT）、rfd（MIT）、regex（MIT 或 Apache-2.0）、walkdir（MIT 或 Unlicense）、encoding_rs（Apache-2.0 或 MIT）、chrono（MIT 或 Apache-2.0）、serde_json（MIT 或 Apache-2.0）、egui-phosphor（MIT 或 Apache-2.0，內含 Phosphor Icons 圖示字型，MIT）。
+主要使用的開源套件：egui／eframe（MIT 或 Apache-2.0）、egui_commonmark（MIT 或 Apache-2.0）、pulldown-cmark（MIT）、rfd（MIT）、regex（MIT 或 Apache-2.0）、walkdir（MIT 或 Unlicense）、encoding_rs（Apache-2.0 或 MIT）、chrono（MIT 或 Apache-2.0）、serde_json（MIT 或 Apache-2.0）、sha2（MIT 或 Apache-2.0）、egui-phosphor（MIT 或 Apache-2.0，內含 Phosphor Icons 圖示字型，MIT）。
 
 設計參考：介面版型參考 Obsidian 這類筆記軟體的常見做法（左檔案樹、中間分頁、右連結欄），但沒有使用 Obsidian 的任何程式碼、圖示或素材；動態效果用 egui 內建的動畫函式自己寫。
 

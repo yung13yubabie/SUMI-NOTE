@@ -40,15 +40,14 @@ impl SumiApp {
                     }
                 }
                 // the open note was regenerated: show the new text
-                if let Some(cur) = cur {
-                    if rep.updated.iter().any(|u| vault::key(u) == vault::key(&cur)) {
-                        if let Some(n) = self.vault.as_ref().and_then(|v| v.get(&cur)) {
-                            self.n.buf = n.content.clone();
-                            self.n.dirty = false;
-                            self.n.hl_cache = None;
-                            self.n.disk = self.vault.as_ref().and_then(|v| v.disk_sig(&cur));
-                        }
-                    }
+                if let Some(cur) = cur
+                    && rep.updated.iter().any(|u| vault::key(u) == vault::key(&cur))
+                    && let Some(n) = self.vault.as_ref().and_then(|v| v.get(&cur))
+                {
+                    self.n.buf = n.content.clone();
+                    self.n.dirty = false;
+                    self.n.hl_cache = None;
+                    self.n.disk = self.vault.as_ref().and_then(|v| v.disk_sig(&cur));
                 }
                 self.set_status(format!("營業稅工作台匯入完成：新增 {}、更新 {}、略過 {}", rep.created.len(), rep.updated.len(), rep.skipped.len()));
                 self.message("匯入營業稅工作台備份", rep.summary());

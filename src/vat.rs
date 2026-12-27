@@ -131,7 +131,7 @@ pub fn parse_amount(raw: &str) -> Result<Option<i64>, String> {
     } else {
         !int.is_empty() && int.chars().all(|c| c.is_ascii_digit())
     };
-    let frac_ok = frac.map_or(true, |f| !f.is_empty() && f.len() <= 2 && f.chars().all(|c| c.is_ascii_digit()));
+    let frac_ok = frac.is_none_or(|f| !f.is_empty() && f.len() <= 2 && f.chars().all(|c| c.is_ascii_digit()));
     if !int_ok || !frac_ok {
         return Err(format!("「{t}」不是有效的金額（例：1234、1,234、1234.5，最多兩位小數）"));
     }
@@ -186,7 +186,7 @@ fn amount_text(c: Option<i64>) -> String {
 fn truthy(v: Option<&Value>) -> bool {
     match v {
         Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().map_or(false, |f| f != 0.0),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
         Some(Value::String(s)) => !s.is_empty(),
         Some(Value::Array(_)) | Some(Value::Object(_)) => true,
         _ => false,
@@ -234,7 +234,7 @@ impl Backup {
         }).collect()
     }
     fn roc(&self) -> bool {
-        self.settings().map_or(false, |st| s(st, "dateMode") == "roc")
+        self.settings().is_some_and(|st| s(st, "dateMode") == "roc")
     }
 }
 
@@ -640,7 +640,7 @@ pub fn read_front(text: &str) -> Option<(Vec<(String, String)>, usize)> {
             cont.push(lines[i]);
             i += 1;
         }
-        while cont.last().map_or(false, |l| l.trim().is_empty()) {
+        while cont.last().is_some_and(|l| l.trim().is_empty()) {
             cont.pop();
         }
         let value = if v.starts_with('"') {
@@ -710,6 +710,8 @@ fn sq(v: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- rendering
 
+type BodyFn = Box<dyn Fn(&Ctx, &str) -> String>;
+
 struct Rendered {
     store: &'static str,
     id: String,
@@ -720,7 +722,7 @@ struct Rendered {
     client_id: String,
     plabel: String,
     /// filled in once every path is known
-    body: Box<dyn Fn(&Ctx, &str) -> String>,
+    body: BodyFn,
 }
 
 struct Ctx {
@@ -766,12 +768,13 @@ fn period_label(p: Option<&Value>, period_id: &str, roc: bool) -> String {
     if let Some(p) = p {
         let year = cents_of(get(p, "year")).map(|c| c / 100);
         let slot = cents_of(get(p, "slot")).map(|c| c / 100);
-        if let (Some(y), Some(sl)) = (year, slot) {
-            if (1..=6).contains(&sl) && (1..=9999).contains(&y) {
-                let a = (sl - 1) * 2 + 1;
-                let y = if roc && y > 1911 { y - 1911 } else { y };
-                return format!("{y}年{a:02}-{:02}月", a + 1);
-            }
+        if let (Some(y), Some(sl)) = (year, slot)
+            && (1..=6).contains(&sl)
+            && (1..=9999).contains(&y)
+        {
+            let a = (sl - 1) * 2 + 1;
+            let y = if roc && y > 1911 { y - 1911 } else { y };
+            return format!("{y}年{a:02}-{:02}月", a + 1);
         }
     }
     if period_id.is_empty() { "未知期別".into() } else { format!("未知期別 {}", sanitize_name(period_id)) }
@@ -785,7 +788,7 @@ fn render_all(b: &Backup) -> (Vec<Rendered>, Ctx) {
     let periods: HashMap<String, &Value> = b.store("periods").iter().map(|p| (s(p, "id"), p)).collect();
     let sorted = |name: &str| {
         let mut v: Vec<Value> = b.store(name).to_vec();
-        v.sort_by(|a, c| s(a, "id").cmp(&s(c, "id")));
+        v.sort_by_key(|a| s(a, "id"));
         v
     };
 
@@ -1101,6 +1104,9 @@ pub struct Manifest {
     pub imported_at: String,
     #[serde(default)]
     pub notes: BTreeMap<String, ManifestNote>,
+    /// (id, name) of the receipt statuses, in case the backup copy goes missing
+    #[serde(default)]
+    pub receipt_statuses: Vec<(String, String)>,
 }
 
 const MANAGED_STORES: &[&str] = &["clients", "periodClients", "cases", "calendarNotes", "contracts"];
@@ -1214,10 +1220,12 @@ pub fn import_backup(root: &Path, b: &Backup, source_name: &str, now: chrono::Da
         file: format!("{STATE_DIR}/{}.taxbackup", b.sha256),
     };
     rep.base = base.clone();
-    if let Some(o) = &old {
-        if !o.base.exported_at.is_empty() && !b.exported_at.is_empty() && b.exported_at < o.base.exported_at {
-            rep.warnings.push(format!("這份備份（{}）比上次匯入的（{}）還舊。", b.exported_at, o.base.exported_at));
-        }
+    if let Some(o) = &old
+        && !o.base.exported_at.is_empty()
+        && !b.exported_at.is_empty()
+        && b.exported_at < o.base.exported_at
+    {
+        rep.warnings.push(format!("這份備份（{}）比上次匯入的（{}）還舊。", b.exported_at, o.base.exported_at));
     }
     // keep the exact bytes: the change file refers to them by SHA-256
     let copy = abs(root, &base.file);
@@ -1247,6 +1255,10 @@ pub fn import_backup(root: &Path, b: &Backup, source_name: &str, now: chrono::Da
             }
         };
         taken.insert(path.to_lowercase());
+        if !managed_path_ok(&path) {
+            // cannot happen with sanitised names; never write outside 營業稅工作台/
+            rep.warnings.push(format!("略過無法使用的檔名：{path}"));
+        }
         paths.push(path);
     }
     for (r, p) in rendered.iter().zip(&paths) {
@@ -1266,6 +1278,9 @@ pub fn import_backup(root: &Path, b: &Backup, source_name: &str, now: chrono::Da
     let mut seen: HashSet<(String, String)> = HashSet::new();
     for (r, path) in rendered.iter().zip(&paths) {
         seen.insert((r.store.to_string(), r.id.clone()));
+        if !managed_path_ok(path) {
+            continue;
+        }
         let text = (r.body)(&ctx, path);
         let bytes = text.as_bytes();
         let hash = sha256_hex(bytes);
@@ -1312,7 +1327,7 @@ pub fn import_backup(root: &Path, b: &Backup, source_name: &str, now: chrono::Da
             notes.insert(p.clone(), n.clone());
         }
     }
-    let m = Manifest { version: 1, base, imported_at: now.to_rfc3339(), notes };
+    let m = Manifest { version: 1, base, imported_at: now.to_rfc3339(), notes, receipt_statuses: ctx.names.receipt.clone() };
     write_manifest(root, &m).map_err(|e| format!("無法寫入 {MANIFEST_FILE}：{e}"))?;
     rep.log_note = LOG_NOTE.into();
     write_log(root, &rep, b, source_name, now);
@@ -1430,6 +1445,7 @@ fn same_value(kind: Kind, a: &Value, b: &Value) -> bool {
 }
 
 /// Compare one note with its snapshot; push changes and problems.
+#[allow(clippy::too_many_arguments)]
 pub fn diff_note(store: &str, id: &str, values: &Map<String, Value>, text: &str, names: &Names, path: &str, changes: &mut Vec<Value>, problems: &mut Vec<Problem>) {
     let text = text.replace("\r\n", "\n");
     let mut problem = |field: &str, reason: String| problems.push(Problem { note: path.into(), field: field.into(), reason });
@@ -1472,10 +1488,10 @@ pub fn diff_note(store: &str, id: &str, values: &Map<String, Value>, text: &str,
             }
         }
     }
-    if store == "periodClients" {
-        if let Some(Value::Array(fees)) = values.get("fees") {
-            diff_fees(id, fees, body, path, changes, problems);
-        }
+    if store == "periodClients"
+        && let Some(Value::Array(fees)) = values.get("fees")
+    {
+        diff_fees(id, fees, body, path, changes, problems);
     }
 }
 
@@ -1570,21 +1586,22 @@ pub fn build_changes(root: &Path, now: chrono::DateTime<chrono::Local>) -> Resul
     };
     let mut rep = ExportReport::default();
     let copy = abs(root, &format!("{STATE_DIR}/{}.taxbackup", m.base.sha256));
+    let fallback = || Names { receipt: m.receipt_statuses.clone() };
     let names = match fs::read(&copy) {
         Ok(raw) if sha256_hex(&raw) == m.base.sha256 => match parse_backup(raw) {
             Ok(b) => Names { receipt: b.receipt_statuses() },
             Err(e) => {
-                rep.warnings.push(format!("基準備份副本無法讀取（{e}）；收發票狀態只能用原本的值"));
-                Names { receipt: Vec::new() }
+                rep.warnings.push(format!("基準備份副本無法讀取（{e}）"));
+                fallback()
             }
         },
         Ok(_) => {
-            rep.warnings.push("基準備份副本的內容和紀錄不符（可能被改過）；收發票狀態只能用原本的值".into());
-            Names { receipt: Vec::new() }
+            rep.warnings.push("基準備份副本的內容和紀錄不符（可能被改過）".into());
+            fallback()
         }
         Err(_) => {
-            rep.warnings.push(format!("找不到基準備份副本 {}；收發票狀態只能用原本的值", copy.display()));
-            Names { receipt: Vec::new() }
+            rep.warnings.push(format!("找不到基準備份副本 {}；仍依匯入時的紀錄比對", copy.display()));
+            fallback()
         }
     };
     for (path, n) in &m.notes {
