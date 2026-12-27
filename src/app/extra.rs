@@ -44,6 +44,8 @@ pub(super) enum Cmd {
     ToggleLeft,
     ToggleRight,
     FocusMode,
+    VatImport,
+    VatExport,
 }
 
 pub(super) const COMMANDS: &[(Cmd, &str, &str)] = &[
@@ -80,6 +82,8 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str)] = &[
     (Cmd::FocusMode, "專注模式（收起兩側欄）", "Ctrl+Shift+Enter"),
     (Cmd::ToggleTheme, "切換深色／淺色", ""),
     (Cmd::OpenVault, "開啟其他筆記庫", ""),
+    (Cmd::VatImport, "匯入營業稅工作台備份", ""),
+    (Cmd::VatExport, "匯出變更給營業稅工作台", ""),
     (Cmd::Settings, "設定", ""),
     (Cmd::Help, "說明與快捷鍵", "F1"),
 ];
@@ -704,6 +708,10 @@ impl SumiApp {
             Cmd::OpenVault => self.pick_vault(),
             Cmd::Settings => self.dialog = Some(Dialog::Settings),
             Cmd::Help => self.dialog = Some(Dialog::Help),
+            Cmd::VatImport => self.vat_import_dialog(),
+            Cmd::VatExport => {
+                self.vat_export();
+            }
         }
     }
 

@@ -11,6 +11,7 @@ mod fonts;
 mod highlight;
 mod markdown;
 mod vault;
+mod vat;
 
 use std::io::Write;
 use std::path::PathBuf;

@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 mod extra;
+mod vat_ui;
+#[cfg(test)]
+mod vat_app_tests;
 #[cfg(feature = "soak")]
 mod soak;
 #[cfg(test)]
@@ -803,6 +806,18 @@ impl SumiApp {
                 if ui.button(format!("{}  建立新筆記庫…", ic::FOLDER_PLUS)).clicked() {
                     ui.close();
                     self.create_vault();
+                }
+                if self.vault.is_some() {
+                    ui.separator();
+                    ui.label(RichText::new("營業稅工作台").small().weak());
+                    if ui.button(format!("{}  匯入營業稅工作台備份…", ic::DOWNLOAD_SIMPLE)).on_hover_text("把 .taxbackup 備份轉成筆記").clicked() {
+                        ui.close();
+                        self.vat_import_dialog();
+                    }
+                    if ui.button(format!("{}  匯出變更給營業稅工作台", ic::UPLOAD_SIMPLE)).on_hover_text("把你在筆記裡的修改寫成 .sumichanges.json").clicked() {
+                        ui.close();
+                        self.vat_export();
+                    }
                 }
                 let recents: Vec<PathBuf> = self.cfg.recent_vaults.iter().filter(|p| self.vault.as_ref().map_or(true, |v| v.root != **p)).cloned().collect();
                 if !recents.is_empty() {
